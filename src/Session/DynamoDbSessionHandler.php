@@ -38,6 +38,10 @@ final class DynamoDbSessionHandler extends AbstractSessionHandler
     public function updateTimestamp(string $id, string $data): bool
     {
         $item = $this->getCacheItem($id);
+        // An expired row must not get a new ttl.
+        if (!$item->isHit()) {
+            return true;
+        }
         $item->expiresAfter($this->ttl);
 
         return $this->cache->save($item);
@@ -45,7 +49,12 @@ final class DynamoDbSessionHandler extends AbstractSessionHandler
 
     protected function doRead(string $sessionId): string
     {
-        $result = $this->getCacheItem($sessionId)->get();
+        $item = $this->getCacheItem($sessionId);
+        // DynamoDB deletes expired rows late, so a row can outlive its ttl.
+        if (!$item->isHit()) {
+            return '';
+        }
+        $result = $item->get();
         assert(is_scalar($result) || $result === null);
 
         return (string) $result;

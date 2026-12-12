@@ -26,6 +26,17 @@ final class DynamoDbSessionHandlerTest extends AbstractDynamoDbTest
                 'S' => 's:4:"test";', // serialized 'test'
             ],
         ],
+        [
+            'id' => [
+                'S' => 'session_expired',
+            ],
+            'ttl' => [
+                'N' => 1262300400, // 2010-01-01
+            ],
+            'value' => [
+                'S' => 's:3:"old";', // serialized 'old'
+            ],
+        ],
     ];
 
     /**
@@ -43,16 +54,16 @@ final class DynamoDbSessionHandlerTest extends AbstractDynamoDbTest
                     'id',
                     'ttl',
                     'value',
-                    ClockHelper::fixedTimeClock(new DateTimeImmutable('2030-01-01 15:00:00')),
+                    ClockHelper::fixedTimeClock(new DateTimeImmutable('2020-01-01 00:00:00')),
                     new CacheItemConverterRegistry(
                         new SymfonyCacheItemConverter(
-                            ClockHelper::fixedTimeClock(new DateTimeImmutable('2030-01-01 15:00:00')),
+                            ClockHelper::fixedTimeClock(new DateTimeImmutable('2020-01-01 00:00:00')),
                             new SerializeItemEncoder()
                         )
                     )
                 ),
                 new SymfonyCacheItemConverter(
-                    ClockHelper::fixedTimeClock(new DateTimeImmutable('2030-01-01 15:00:00')),
+                    ClockHelper::fixedTimeClock(new DateTimeImmutable('2020-01-01 00:00:00')),
                     new SerializeItemEncoder()
                 )
             ),
@@ -75,6 +86,17 @@ final class DynamoDbSessionHandlerTest extends AbstractDynamoDbTest
     {
         self::assertEquals('test', $this->instance->read('test123'));
         self::assertEquals('', $this->instance->read('test456'));
+    }
+
+    public function testDoReadIgnoresExpiredRow()
+    {
+        self::assertEquals('', $this->instance->read('expired'));
+    }
+
+    public function testUpdateTimestampDoesNotExtendExpiredRow()
+    {
+        self::assertTrue($this->instance->updateTimestamp('expired', 'old'));
+        self::assertCount(0, $this->itemPoolSaved);
     }
 
     public function testDoWrite()
